@@ -128,18 +128,6 @@ systemctl enable template-deploy.service
 
 systemctl --user -M "${TARGET_USER}@" daemon-reload
 systemctl --user -M "${TARGET_USER}@" enable --now template-extract.timer
-systemctl daemon-reload
-systemctl enable --now template-deploy.path
-systemctl enable template-deploy.service
-
-systemctl --user -M "${TARGET_USER}@" daemon-reload
-systemctl --user -M "${TARGET_USER}@" enable --now template-extract.timer
-systemctl daemon-reload
-systemctl enable --now template-deploy.path
-systemctl enable template-deploy.service
-
-systemctl --user -M "${TARGET_USER}@" daemon-reload
-systemctl --user -M "${TARGET_USER}@" enable --now template-extract.timer
 
 # --- 5. Write the provisioning marker ---------------------------------
 mkdir -p /etc/sirius-os
