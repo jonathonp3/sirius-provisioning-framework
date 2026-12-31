@@ -20,7 +20,8 @@ Source7:        template-provision.sh
 Source8:        template-provision.service
 Source9:        template-uninstall-provision.sh
 Source10:       template-uninstall-provision.service
-Source11:       README.md
+Source11:       template.tmpfiles
+Source12:       README.md
 
 # --- BUILD REQUIREMENTS ---
 BuildRequires:  systemd-rpm-macros
@@ -54,7 +55,8 @@ install -Dpm0755 %{SOURCE7}  %{buildroot}%{_libexecdir}/sirius-os/template-provi
 install -Dpm0644 %{SOURCE8}  %{buildroot}%{_unitdir}/template-provision.service
 install -Dpm0755 %{SOURCE9}  %{buildroot}%{_libexecdir}/sirius-os/template-uninstall-provision.sh
 install -Dpm0644 %{SOURCE10} %{buildroot}%{_unitdir}/template-uninstall-provision.service
-install -Dpm0644 %{SOURCE11} %{buildroot}%{_docdir}/%{name}/README.md
+install -Dpm0644 %{SOURCE11} %{buildroot}%{_tmpfilesdir}/sirius-os-template.conf
+install -Dpm0644 %{SOURCE12} %{buildroot}%{_docdir}/%{name}/README.md
 
 # Enable provisioners via static symlinks in the vendor layer
 mkdir -p %{buildroot}%{_unitdir}/multi-user.target.wants
@@ -67,6 +69,7 @@ ln -s ../template-uninstall-provision.service \
 %doc %{_docdir}/%{name}/README.md
 
 %{_sysusersdir}/sirius-os-template.conf
+%{_tmpfilesdir}/sirius-os-template.conf
 
 %{_libexecdir}/sirius-os/template-extract.sh
 %{_libexecdir}/sirius-os/template-deploy.sh

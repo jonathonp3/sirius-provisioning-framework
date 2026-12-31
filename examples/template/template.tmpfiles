@@ -1,0 +1,3 @@
+# Directories required on the live system.
+# Format: d <path> <mode> <user> <group> <age> <argument>
+d /var/opt/template 0755 root root -

@@ -79,7 +79,6 @@ material. Keep `docs/verified-implementations.md` open when choosing a model.
 - [docs/user-to-root-handoff.md](docs/user-to-root-handoff.md) — user fetch/build to root deployment
 - [docs/atomic-handoff.md](docs/atomic-handoff.md) — `.tmp` → `sync` → `mv -f`
 - [docs/verified-implementations.md](docs/verified-implementations.md) — tested examples and failure modes
-- [docs/spf-customization.md](docs/spf-customization.md) — adapting the pattern to a new package
 
 ## Origin
 

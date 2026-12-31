@@ -1,251 +1,87 @@
-# 📋 SPF Package Schematic
+# SPF Package Schematic
 
-## 📋 Overview
+## Package layout
 
-Required Components for Any SPF Implementation
-
-```
+```text
 sirius-os-<package>/
 ├── spec/
 │   └── sirius-os-<package>.spec
 ├── sysusers.d/
-│   └── sirius-os-<package>.conf
+│   └── <package>.conf
 ├── tmpfiles.d/
-│   └── sirius-os-<package>.conf
+│   └── <package>.conf
 ├── usr-share/
-│   └── <package>/                    # Blueprints (templates)
-│       ├── *.service
-│       ├── *.timer
-│       └── *.path
+│   └── <package>/
+│       ├── <package>-*.service
+│       ├── <package>-*.timer
+│       └── <package>-*.path
 ├── libexec/
 │   ├── <package>-provision.sh
-│   ├── <package>-deploy.sh           # If user-to-root handoff
+│   ├── <package>-deploy.sh        # only for user-to-root handoff
 │   └── <package>-uninstall-provision.sh
 └── systemd/
     ├── <package>-provision.service
     └── <package>-uninstall-provision.service
 ```
-    
 
-## 🔧 Scripts and Their Purpose
+Use the package name consistently in file names, systemd unit names, marker
+paths, and `ConditionPathExists` paths.
 
-| Script/File | Purpose | Required? |
-|---|---|---|
-| `<package>.sysusers` | Creates groups on the live system at first boot | ✅ Yes |
-| `<package>.tmpfiles` | Creates directories with correct ownership | ✅ Yes |
-| `<package>-provision.sh` | Main provisioning logic—deploys blueprints to `/etc/` | ✅ Yes |
-| `<package>-provision.service` | Systemd service that triggers the provisioning script on first boot | ✅ Yes |
-| `<package>-uninstall-provision.sh` | Creates the dormant uninstaller service and script | ✅ Yes |
-| `<package>-uninstall-provision.service` | Systemd service that creates the dormant uninstaller | ✅ Yes |
-| `<package>-deploy.sh` | Root-level deployment logic for the user-to-root handoff | ⚠️ Only if needed |
-| `<package>-deploy.path` | Systemd path unit that triggers root deployment | ⚠️ Only if needed |
-| `<package>-extract.sh` | User-level extraction logic for building in containers | ⚠️ Only if needed |
-| `<package>-extract.timer` | User-level timer for periodic checks/updates | ⚠️ Only if needed |
-| `<package>-extract.service` | User-level service that runs the extraction script | ⚠️ Only if needed |
+## Components
 
+| File | Purpose | Required |
+| --- | --- | --- |
+| `sysusers.d/<package>.conf` | Create groups that the base image lacks | Only when groups are missing |
+| `tmpfiles.d/<package>.conf` | Create directories with the required ownership | Only when directories are needed |
+| `usr-share/<package>/` | Runtime unit templates copied to `/etc` on first boot | Required for runtime services |
+| `<package>-provision.sh` | Deploy templates, enable services, and write the marker | Required |
+| `<package>-provision.service` | Run the provisioner on the next deployment | Required |
+| `<package>-uninstall-provision.sh` | Generate the dormant uninstaller at first boot | Required for cleanup |
+| `<package>-uninstall-provision.service` | Run the uninstaller provisioner on the next deployment | Required for cleanup |
+| `<package>-extract.sh` | Build or fetch an artifact as the user | Only for user-to-root handoff |
+| `<package>-extract.service` / `.timer` | Invoke the user fetch/build and schedule checks | Only for user-to-root handoff |
+| `<package>-deploy.sh` | Consume a staged artifact as root | Only for user-to-root handoff |
+| `<package>-deploy.path` | Watch for the staged artifact and trigger root deployment | Only for user-to-root handoff |
 
-## 📋 The SPF Lifecycle
+## Installed locations
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         RPM BUILD / LAYERING                              │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                           │
-│  1. RPM is built with:                                                    │
-│     • sysusers.d template                                                │
-│     • tmpfiles.d template                                                │
-│     • Blueprints in /usr/share/                                          │
-│     • Provisioning scripts in /usr/libexec/                              │
-│     • Systemd services (enabled via symlink)                             │
-│                                                                           │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                           FIRST BOOT                                      │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                           │
-│  2. sysusers.d creates groups on the live system                          │
-│                                                                           │
-│  3. tmpfiles.d creates directories on the live system                     │
-│                                                                           │
-│  4. <package>-provision.service runs (ConditionPathExists=!marker)        │
-│     • Copies blueprints from /usr/share/ → /etc/systemd/                  │
-│     • Enables services                                                    │
-│     • Creates marker file in /etc/<package>/                              │
-│                                                                           │
-│  5. <package>-uninstall-provision.service runs (ConditionPathExists=!file) │
-│     • Creates dormant uninstaller service in /etc/systemd/               │
-│     • Creates uninstall script in /etc/<package>-uninstall/              │
-│     • Service condition: ConditionPathExists=!/usr/libexec/<package>-provision.sh │
-│                                                                           │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         RUNTIME                                          │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                           │
-│  6. Services run from /etc/systemd/ (user has full control)               │
-│                                                                           │
-│  7. (Optional) User-level extraction via Distrobox/Podman                 │
-│                                                                           │
-│  8. (Optional) Atomic handoff via .tmp → sync → mv -f                    │
-│                                                                           │
-│  9. (Optional) Systemd path unit triggers root deployment                 │
-│                                                                           │
-└─────────────────────────────────────────────────────────────────────────────┘
-                                    │
-                                    ▼
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         UNINSTALL                                        │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                           │
-│  10. rpm-ostree remove <package>                                          │
-│      • Package files are gone from /usr/                                 │
-│      • Dormant uninstaller persists in /etc/                             │
-│                                                                           │
-│  11. Next boot:                                                           │
-│      • ConditionPathExists=!/usr/libexec/<package>-provision.sh passes   │
-│      • Dormant uninstaller runs                                          │
-│      • Removes all artifacts from /etc/, /var/                           │
-│      • Removes itself                                                    │
-│                                                                           │
-└─────────────────────────────────────────────────────────────────────────────┘
-```
+| Source | Installed location |
+| --- | --- |
+| Provision/deploy scripts | `/usr/libexec/sirius-os/` |
+| Blueprint runtime units | `/usr/share/sirius-os/<package>/` |
+| Group definitions | `/usr/lib/sysusers.d/` |
+| Directory definitions | `/usr/lib/tmpfiles.d/` |
+| First-boot trigger units | `/usr/lib/systemd/system/` |
+| Deployed runtime units | `/etc/systemd/system/` and `/etc/systemd/user/` |
+| Runtime state | `/etc`, `/var`, and user state under the primary user's home |
 
-## 📝 Example: sirius-os-virtualization Structure
+## Lifecycle
 
-```
-sirius-os-virtualization/
-├── spec/
-│   └── sirius-os-virtualization.spec
-├── sysusers.d/
-│   └── sirius-os-virtualization.conf
-│       g libvirt-qemu - -
-│       g virtnetwork  - -
-├── tmpfiles.d/
-│   └── sirius-os-virtualization.conf
-│       d /var/lib/libvirt 0755 root virtnetwork -
-│       d /var/lib/libvirt/dnsmasq 0775 root virtnetwork -
-│       d /var/lib/libvirt/network 0775 root virtnetwork -
-│       d /var/log/libvirt/qemu 0750 root libvirt-qemu -
-├── usr-share/
-│   └── virtualization/
-│       ├── container-http.xml
-│       ├── container-https.xml
-│       ├── default-net.xml
-│       └── quick-share.xml
-├── libexec/
-│   ├── sirius-os-virtualization-libvirt-provisioning.sh
-│   └── sirius-os-virtualization-uninstall-provision.sh
-└── systemd/
-    ├── sirius-os-virtualization-libvirt-provision.service
-    └── sirius-os-virtualization-uninstall-provision.service
-```
-## 📝 Example: sirius-os-pia-installer Structure
+1. The RPM is layered into the next deployment with the vendor files under
+   `/usr`.
+2. On the next boot, the provision service deploys runtime units into `/etc`,
+   enables them, creates runtime state, and writes the provisioning marker.
+3. The uninstall-provision service generates a dormant uninstaller under `/etc`
+   whose condition is the absence of the package's provisioning script.
+4. On `rpm-ostree remove`, the `/usr` files disappear. The dormant uninstaller
+   runs on the following boot, removes package-created state and symlinks, and
+   removes itself.
+5. The optional user timer/path pair builds an artifact and hands it to a root
+   deploy service.
 
-```
-sirius-os-pia-installer/
-├── spec/
-│   └── sirius-os-pia-installer.spec
-├── sysusers.d/
-│   └── sirius-os-pia.conf
-│       g piahnsd 954 - -
-│       g piavpn  955 - -
-├── usr-share/
-│   └── pia/
-│       ├── piavpn-deploy.service
-│       ├── piavpn-deploy.path
-│       ├── piavpn-extract.service
-│       └── piavpn-extract.timer
-├── libexec/
-│   ├── piavpn-provision.sh
-│   ├── piavpn-deploy.sh
-│   ├── piavpn-extract.sh
-│   └── pia-uninstall-provision.sh
-└── systemd/
-    ├── piavpn-provision.service
-    ├── piavpn-uninstall-provision.service
-    ├── piavpn-extract.timer          # Deployed to /etc/systemd/user/
-    └── piavpn-deploy.path            # Deployed to /etc/systemd/system/
-```
+## Required details
 
-## 🎯 Summary: The SPF Core Pattern
+- Marker: `ConditionPathExists=!/etc/<package>/provisioned` on the provision
+  service, written only after successful deployment.
+- Deploy guard: `ConditionPathExists=/usr/libexec/sirius-os/<package>-deploy.sh`
+  so the removal boot skips a missing deploy script.
+- Dormant trigger:
+  `ConditionPathExists=!/usr/libexec/sirius-os/<package>-provision.sh`.
+- The uninstaller must remove its own service, task script, and enablement
+  symlink, plus runtime units, markers, `/var` state, and any package-created
+  user state.
+- Runtime unit copies and staged artifacts use `.tmp` then an atomic rename.
 
-| Component | Purpose |
-|---|---|
-| `sysusers.d` | Create groups on the live system at first boot |
-| `tmpfiles.d` | Create directories with correct ownership |
-| Provisioning service | Deploy blueprints to `/etc/` on first boot |
-| Provisioning script | Main logic for setting up the system |
-| Dormant uninstaller | Clean up everything on RPM removal |
-| Blueprints | Templates stored in `/usr/share/` and deployed to `/etc/` |
-| Marker files | Ensure provisioning runs only once |
-
-
-
-
-## 🎯 Why SPF Works Well
-
-
-| Aspect | Why It Works |
-|---|---|
-| Simplicity | Uses existing systemd tools—no new dependencies |
-| Consistency | Same pattern across all implementations |
-| Reliability | Tested on real systems (my family is using it) |
-| Reproducibility | Every installation starts from a clean state |
-| Transparency | Users can see and control everything in `/etc/` |
-| Cleanup | Dormant uninstallers ensure complete removal, allowing for a clean reinstall |
-
-
-
-## 💡 What Makes SPF Logical
-
-1. RPM layers blueprints in /usr/share/
-2. First-boot provisioning deploys to /etc/
-3. Services run from /etc/ (user has control)
-4. Dormant uninstallers clean up on removal
-
-
-Each step builds on the previous one. No hacking or workarounds are required.
-
-
-## 🚀 What Makes SPF Valuable
-
-| Benefit | Explanation |
-|---|---|
-| Solves a real problem | `%post` scripts don't work on rpm-ostree |
-| Uses standard tools | systemd, `sysusers.d`, `tmpfiles.d` |
-| Proven | Three working implementations |
-| Reusable | The pattern can be applied to other packages |
-| Professional | Clean and auditable |
-
-
-## 📝 Summary Statement
-
-
-The first problem was PIA VPN on Silverblue. I solved it with my systemd-based, first-boot provisioning approach.
-
-The second problem was virt-manager on Silverblue and Bazzite. I used the same pattern for the rpm and as i predicted it worked better than my previous approach which required manual intervention from the user.
-
-The third problem was Proton VPN on Silverblue. I used the same pattern
-again, this time to demonstrate the dormant uninstaller in isolation.
-The bug it reproduces is upstream and reproducible: Proton's Advanced
-kill switch writes a NetworkManager profile that survives
-`rpm-ostree remove`, and the machine loses internet with no visible
-cause. The package generates a dormant uninstaller at first boot that
-cleans up the profile on the boot after removal.
-
-I built a framework for making Fedora Workstation and other software work on Silverblue.
-
-
-## 🏆 The Journey
-
-| Before | After |
-|---|---|
-| One-off fix for PIA | Reusable framework |
-| Solving problems one by one | Solving problems with a pattern |
-| "It works for me" | "It works for everyone" |
-| Unknown | Documented and shareable |
-
+The copyable implementation of this layout is
+[examples/template](../examples/template). The integration and test contract is
+[AGENTS.md](../AGENTS.md).

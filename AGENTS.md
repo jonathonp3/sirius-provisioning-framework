@@ -209,7 +209,6 @@ under `set -e`.
 - [docs/blueprint-provisioning.md](docs/blueprint-provisioning.md) and
   [docs/vendor-layer.md](docs/vendor-layer.md) - `/usr` blueprints and `/etc`
   runtime control
-- [docs/spf-customization.md](docs/spf-customization.md) - adapting the pattern
 
 SPF was built with DeepSeek Chat and manual testing, not an agent. Treat all
 assumptions as needing live verification.
