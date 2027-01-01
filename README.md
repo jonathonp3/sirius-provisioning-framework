@@ -32,14 +32,47 @@ detailed reference material is under [docs/](docs/).
 2. On the next deployment boot, systemd runs the vendor-layer provisioning
    triggers. They deploy runtime units into `/etc` with atomic writes, create
    runtime state, and enable the real services.
-3. The full runtime services live in `/etc`, not the read-only vendor layer, so
-   the administrator can inspect, disable, or change them.
+3. Runtime units SPF deploys live in `/etc`, and services already supplied by
+   the base image are enabled there at first boot. The administrator can
+   inspect, disable, or override them; their unit files remain package-owned
+   unless SPF deployed a copy.
 4. A dormant uninstaller, generated at first boot and stored in `/etc`, waits
    for the RPM to be removed. On the following deployment boot it cleans up
    files, symlinks, services, and state that rpm-ostree does not own.
 
-Vendor units are only the first-boot trigger. The persistent services and
-configuration belong in `/etc`.
+The vendor layer carries the one-shot provisioning trigger and any base-image
+unit definitions. Persistent SPF runtime units, enablement, and configuration
+belong in `/etc`.
+
+## Service activation
+
+There are two service cases:
+
+| Case | Unit file | Activation |
+| --- | --- | --- |
+| Unit supplied by an SPF package | Blueprint under `/usr/share/sirius-os/<package>/`, deployed by provisioning to `/etc/systemd/system/` | Enable from first-boot provisioning after the copy |
+| Unit already supplied by the base image or another RPM (for example `sshd`, `docker`, or `tailscaled`) | Package-owned under `/usr/lib/systemd/system/` | Enable from first-boot provisioning with `systemctl enable --now` |
+
+For units already present in the image, enabling them during image build (for
+example with a BlueBuild module) makes activation part of the image. Enabling
+them from the first-boot provisioner instead makes it a runtime action:
+`systemctl enable --now` writes the enablement symlinks under
+`/etc/systemd/system/` and starts the service. The unit file remains
+package-owned, while the administrator can still disable the service, add
+`/etc/systemd/system/<unit>.d/` drop-ins, or replace the unit.
+
+Do not mask these services; masking is unnecessary to keep control of them.
+Leaving the unit visible and enabling it into `/etc` keeps the decision
+reversible. For services that must succeed, let a failed enable/start fail the
+provisioner so the marker is not written; only suppress errors for deliberately
+optional services.
+
+The provisioning trigger itself is the exception: it is enabled in the vendor
+layer so it runs once on the first boot, and only target services are enabled
+at runtime. [wolf-os](https://github.com/jonathonp3/wolf-os) uses this pattern:
+its `wolf-os-provision.service` runs once, and `wolf-os-provision.sh` enables
+`sshd`, `docker`, `wolf-os-optimization`, and `tailscaled` before writing
+`/etc/wolf-os/wolf-os-provisioned`.
 
 ## Required pieces
 
@@ -63,6 +96,7 @@ The exact required layout is in
 | [`sirius-os-virtualization`](https://github.com/jonathonp3/sirius-os-virtualization) | Groups, tmpfiles, service activation, NAT setup |
 | [`sirius-os-pia-installer`](https://github.com/jonathonp3/sirius-os-pia-installer) | Full user-to-root handoff, upstream fetch/build, timers, offline handling |
 | [`sirius-os-protonvpn`](https://github.com/jonathonp3/sirius-os-protonvpn) | Dormant-uninstaller cleanup and the upstream-repo prerequisite |
+| [`wolf-os`](https://github.com/jonathonp3/wolf-os) | First-boot activation of services already supplied by the base image; vendor-enabled one-shot trigger |
 
 The READMEs and package sources in those repositories are part of the reference
 material. Keep `docs/verified-implementations.md` open when choosing a model.
